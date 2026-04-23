@@ -33,6 +33,7 @@
 Run these from the repo root. Prefer these over improvising.
 
 - `make venv` — set up or refresh the virtual environment on macOS. Runs `uv sync` and then strips the `UF_HIDDEN` flag from `.venv/` (see Troubleshooting in `README.md` / ticket TMS-003). Required after any `uv` operation on macOS with Python ≥ 3.14 so editable installs work from any cwd.
+- `scripts/launch-mcp.sh` — recommended MCP client `command` for both Claude Desktop and Claude Code. Runs `chflags -R nohidden .venv` then `exec`s the venv Python with `-m telegram_mcp_server`, so every cold start self-heals against the macOS `UF_HIDDEN` regression (ticket TMS-004). Do not invent ad-hoc invocations — point the client config at this script.
 
 ---
 

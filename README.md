@@ -61,6 +61,8 @@ The server speaks MCP over stdio. Below are working snippets for the two clients
 
 > **Secrets:** never commit a config containing a real `TELEGRAM_BOT_TOKEN`. The repo's `.gitignore` excludes `.mcp.json` for this reason.
 
+> **macOS launch path:** the snippets below point at `scripts/launch-mcp.sh`, a thin POSIX-sh wrapper that runs `chflags -R nohidden .venv` before `exec`-ing the venv interpreter. This makes every cold start self-heal against the Python 3.14 + `uv` `UF_HIDDEN` issue described in the Troubleshooting section. On Linux / Windows the `chflags` step is a silent no-op, so the same `command` works everywhere.
+
 ### Claude Desktop (macOS)
 
 Edit `~/Library/Application Support/Claude/claude_desktop_config.json` and add an entry under `mcpServers`. Restart Claude Desktop after saving.
@@ -69,8 +71,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` and add a
 {
   "mcpServers": {
     "telegram-mcp-server": {
-      "command": "/path/to/telegram-mcp-server/.venv/bin/python",
-      "args": ["-m", "telegram_mcp_server"],
+      "command": "/path/to/telegram-mcp-server/scripts/launch-mcp.sh",
       "env": {
         "TELEGRAM_BOT_TOKEN": "123456:ABC-...",
         "TELEGRAM_CHAT_ID": "-1001234567890"
@@ -80,7 +81,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` and add a
 }
 ```
 
-Why the absolute venv path: Claude Desktop launches the subprocess from `$HOME`, not the repo, so `python` must be the venv interpreter (so the editable install resolves). On Linux/Windows the file lives at `~/.config/Claude/claude_desktop_config.json` and `%APPDATA%\Claude\claude_desktop_config.json` respectively.
+Why the launcher and not raw `python`: Claude Desktop launches the subprocess from `$HOME`, not the repo. The launcher resolves the venv interpreter relative to its own location, strips the macOS hidden flag from `.venv/`, then `exec`s `python -m telegram_mcp_server`. On Linux/Windows the config file lives at `~/.config/Claude/claude_desktop_config.json` and `%APPDATA%\Claude\claude_desktop_config.json` respectively.
 
 ### Claude Code
 
@@ -90,8 +91,7 @@ Project-scoped config — drop a `.mcp.json` at the repo root (or wherever you w
 {
   "mcpServers": {
     "telegram-mcp-server": {
-      "command": "/path/to/telegram-mcp-server/.venv/bin/python",
-      "args": ["-m", "telegram_mcp_server"],
+      "command": "/path/to/telegram-mcp-server/scripts/launch-mcp.sh",
       "env": {
         "TELEGRAM_BOT_TOKEN": "123456:ABC-...",
         "TELEGRAM_CHAT_ID": "-1001234567890"
@@ -107,7 +107,7 @@ User-scoped (available in every project) — register with the CLI instead:
 claude mcp add telegram-mcp-server \
   --env TELEGRAM_BOT_TOKEN=123456:ABC-... \
   --env TELEGRAM_CHAT_ID=-1001234567890 \
-  -- /path/to/telegram-mcp-server/.venv/bin/python -m telegram_mcp_server
+  -- /path/to/telegram-mcp-server/scripts/launch-mcp.sh
 ```
 
 ### Alternative: `uvx` (once published)
@@ -232,8 +232,12 @@ Verify with `python -v -c "pass" 2>&1 | grep -i hidden` — you'll see `Skipping
 
 **Fix.**
 
+Recommended: point your MCP client `command` at `scripts/launch-mcp.sh` (see the [Claude Desktop](#claude-desktop-macos) and [Claude Code](#claude-code) snippets above). The launcher runs `chflags -R nohidden .venv` before exec-ing the interpreter on every cold start, so the failure mode self-heals — even after a `uv sync` re-hides the files.
+
+Manual fallback (if you prefer to run python directly, or to fix things ad-hoc):
+
 ```bash
 chflags -R nohidden .venv
 ```
 
-**Recurrence.** Any subsequent `uv sync`, `uv pip install`, or `uv venv` re-applies the flag and re-breaks startup. Either re-run `chflags`, wrap your venv setup in a script that does both steps, or pin a `uv` release that no longer hides files inside `.venv`.
+**Recurrence.** Any subsequent `uv sync`, `uv pip install`, or `uv venv` re-applies the flag. With the launcher this is invisible — the next cold start fixes itself. Without it, you must re-run `chflags` manually or use `make venv` to combine `uv sync` with the cleanup.
