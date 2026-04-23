@@ -32,8 +32,9 @@
 
 Run these from the repo root. Prefer these over improvising.
 
-- `make venv` — set up or refresh the virtual environment on macOS. Runs `uv sync` and then strips the `UF_HIDDEN` flag from `.venv/` (see Troubleshooting in `README.md` / ticket TMS-003). Required after any `uv` operation on macOS with Python ≥ 3.14 so editable installs work from any cwd.
-- `scripts/launch-mcp.sh` — recommended MCP client `command` for both Claude Desktop and Claude Code. Runs `chflags -R nohidden .venv` then `exec`s the venv Python with `-m telegram_mcp_server`, so every cold start self-heals against the macOS `UF_HIDDEN` regression (ticket TMS-004). Do not invent ad-hoc invocations — point the client config at this script.
+- `make venv` — set up or refresh the virtual environment on macOS with editable install. Runs `uv sync` and then strips the `UF_HIDDEN` flag from `.venv/`. Use this for development (code changes take effect without reinstalling).
+- `make install` — set up the virtual environment with a **non-editable** install. Runs `uv sync`, then `pip install .` to copy the package into `site-packages/` as a wheel. **Use this before launching via any MCP client** (Claude Desktop, Claude Code, Kiro) — it eliminates the `.pth` / `UF_HIDDEN` failure mode entirely. After editing source code, re-run `make install` to pick up changes.
+- `scripts/launch-mcp.sh` — legacy launcher script (TMS-004). Blocked by macOS Sequoia's `com.apple.provenance` attribute on files created by IDEs/agents. **Prefer `make install` + direct `.venv/bin/python` invocation instead.**
 
 ---
 
