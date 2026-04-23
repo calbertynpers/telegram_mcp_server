@@ -57,12 +57,65 @@ uvx telegram-mcp-server
 
 ## MCP client configuration
 
-Add to your MCP client config (Claude / Kiro / etc.):
+The server speaks MCP over stdio. Below are working snippets for the two clients this server is exercised against. Replace `/path/to/telegram-mcp-server` with the actual repo path on your machine, and substitute real values for the bot token and chat ID.
+
+> **Secrets:** never commit a config containing a real `TELEGRAM_BOT_TOKEN`. The repo's `.gitignore` excludes `.mcp.json` for this reason.
+
+### Claude Desktop (macOS)
+
+Edit `~/Library/Application Support/Claude/claude_desktop_config.json` and add an entry under `mcpServers`. Restart Claude Desktop after saving.
 
 ```json
 {
   "mcpServers": {
-    "telegram": {
+    "telegram-mcp-server": {
+      "command": "/path/to/telegram-mcp-server/.venv/bin/python",
+      "args": ["-m", "telegram_mcp_server"],
+      "env": {
+        "TELEGRAM_BOT_TOKEN": "123456:ABC-...",
+        "TELEGRAM_CHAT_ID": "-1001234567890"
+      }
+    }
+  }
+}
+```
+
+Why the absolute venv path: Claude Desktop launches the subprocess from `$HOME`, not the repo, so `python` must be the venv interpreter (so the editable install resolves). On Linux/Windows the file lives at `~/.config/Claude/claude_desktop_config.json` and `%APPDATA%\Claude\claude_desktop_config.json` respectively.
+
+### Claude Code
+
+Project-scoped config — drop a `.mcp.json` at the repo root (or wherever you want this server available). It's auto-loaded when Claude Code starts in that directory.
+
+```json
+{
+  "mcpServers": {
+    "telegram-mcp-server": {
+      "command": "/path/to/telegram-mcp-server/.venv/bin/python",
+      "args": ["-m", "telegram_mcp_server"],
+      "env": {
+        "TELEGRAM_BOT_TOKEN": "123456:ABC-...",
+        "TELEGRAM_CHAT_ID": "-1001234567890"
+      }
+    }
+  }
+}
+```
+
+User-scoped (available in every project) — register with the CLI instead:
+
+```bash
+claude mcp add telegram-mcp-server \
+  --env TELEGRAM_BOT_TOKEN=123456:ABC-... \
+  --env TELEGRAM_CHAT_ID=-1001234567890 \
+  -- /path/to/telegram-mcp-server/.venv/bin/python -m telegram_mcp_server
+```
+
+### Alternative: `uvx` (once published)
+
+```json
+{
+  "mcpServers": {
+    "telegram-mcp-server": {
       "command": "uvx",
       "args": ["telegram-mcp-server"],
       "env": {
@@ -73,8 +126,6 @@ Add to your MCP client config (Claude / Kiro / etc.):
   }
 }
 ```
-
-For a source install, use `python -m telegram_mcp_server` (or the `telegram-mcp-server` console script) as the `command`.
 
 ## Tool reference
 
@@ -158,3 +209,31 @@ The suite includes:
 - Server-level tests for tool registration, `send_alert` delegation, no-dedup behaviour, and configuration validation.
 
 No live Bot API calls are made by the suite.
+
+## Troubleshooting
+
+### `No module named telegram_mcp_server` on macOS with Python 3.14
+
+**Symptom.** Client logs show:
+
+```
+/path/to/.venv/bin/python: No module named telegram_mcp_server
+```
+
+even though `pip list` reports `telegram-mcp-server` as installed editable. From the repo directory `python -m telegram_mcp_server` works; from anywhere else it fails. Clients like Claude Desktop launch from `$HOME`, so they always hit the failure.
+
+**Cause.** Three-way interaction:
+
+1. `uv` on macOS sets the BSD `UF_HIDDEN` flag on every file it writes inside `.venv/` (so Finder hides them). Verify with `ls -lO .venv/lib/python*/site-packages/` — entries show `hidden`.
+2. Python 3.14's `site._process_pth_file` was hardened to **skip any `.pth` file with `UF_HIDDEN` set** (security: prevent hidden files from injecting code at interpreter start).
+3. Editable installs register their package via a `.pth` file (`__editable__.telegram_mcp_server-…pth`) that runs an `import` statement to install a meta-path finder. Skip the `.pth` and the package is unimportable from any cwd other than the repo root (where `python -m` accidentally finds it via `sys.path[0] = ''`).
+
+Verify with `python -v -c "pass" 2>&1 | grep -i hidden` — you'll see `Skipping hidden .pth file: '...'`.
+
+**Fix.**
+
+```bash
+chflags -R nohidden .venv
+```
+
+**Recurrence.** Any subsequent `uv sync`, `uv pip install`, or `uv venv` re-applies the flag and re-breaks startup. Either re-run `chflags`, wrap your venv setup in a script that does both steps, or pin a `uv` release that no longer hides files inside `.venv`.
