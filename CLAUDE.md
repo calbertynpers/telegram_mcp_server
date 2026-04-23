@@ -32,6 +32,8 @@
 
 Run these from the repo root. Prefer these over improvising.
 
+- `make venv` — set up or refresh the virtual environment on macOS. Runs `uv sync` and then strips the `UF_HIDDEN` flag from `.venv/` (see Troubleshooting in `README.md` / ticket TMS-003). Required after any `uv` operation on macOS with Python ≥ 3.14 so editable installs work from any cwd.
+
 ---
 
 ## 4. Repository layout
